@@ -1,0 +1,1033 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Indian Bazaar Simulator</title>
+    <style>
+        /* --- CSS VARIABLES & THEMING --- */
+        :root {
+            --primary: #e65c00; /* Saffron */
+            --primary-dark: #cc5200;
+            --secondary: #ffd700; /* Gold */
+            --bg-color: #fcf1de; /* Warm Sand */
+            --panel-bg: #fffbf5;
+            --text-dark: #332211;
+            --success: #28a745;
+            --danger: #dc3545;
+            --info: #17a2b8;
+            --border-radius: 8px;
+            --font-main: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            --font-cursive: 'Comic Sans MS', cursive, sans-serif;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+        }
+
+        body {
+            font-family: var(--font-main);
+            background-color: var(--bg-color);
+            color: var(--text-dark);
+            overflow: hidden;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            transition: filter 2s ease;
+        }
+
+        body.night {
+            filter: brightness(0.6) sepia(0.3);
+            background-color: #2b1d0e;
+        }
+
+        /* --- LOADER --- */
+        #loader {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle, var(--secondary) 0%, var(--primary) 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+            color: white;
+            transition: opacity 1s ease;
+        }
+        
+        .loader-title { font-size: 3rem; font-family: var(--font-cursive); text-shadow: 2px 2px 4px rgba(0,0,0,0.3); margin-bottom: 20px;}
+        .progress-container { width: 300px; height: 20px; background: rgba(0,0,0,0.2); border-radius: 10px; overflow: hidden; border: 2px solid white; }
+        .progress-bar { width: 0%; height: 100%; background: var(--success); transition: width 0.2s ease; }
+        .loading-text { margin-top: 15px; font-size: 1.2rem; font-weight: bold; }
+        .hidden { display: none !important; opacity: 0; pointer-events: none; }
+
+        /* --- LAYOUT --- */
+        #game-container {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        /* --- HEADER --- */
+        header {
+            background-color: var(--primary);
+            color: white;
+            padding: 10px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            z-index: 10;
+        }
+        
+        .header-stats { display: flex; gap: 20px; font-size: 1.2rem; font-weight: bold; }
+        .stat-box { background: rgba(0,0,0,0.2); padding: 5px 15px; border-radius: 20px; display: flex; align-items: center; gap: 8px;}
+        .money { color: var(--secondary); text-shadow: 1px 1px 2px black; }
+        
+        .header-controls { display: flex; gap: 10px; }
+        button {
+            padding: 8px 16px; border: none; border-radius: var(--border-radius);
+            font-weight: bold; cursor: pointer; transition: transform 0.1s, filter 0.2s;
+            font-family: inherit;
+        }
+        button:active { transform: scale(0.95); }
+        button:hover { filter: brightness(1.1); }
+        .btn-primary { background: var(--secondary); color: var(--text-dark); }
+        .btn-danger { background: var(--danger); color: white; }
+        .btn-success { background: var(--success); color: white; }
+
+        /* --- MAIN AREA --- */
+        main {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+            padding: 10px;
+            gap: 10px;
+        }
+
+        /* Panels */
+        .panel {
+            background: var(--panel-bg);
+            border: 2px solid var(--primary);
+            border-radius: var(--border-radius);
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.05);
+        }
+        .panel h2 { text-align: center; color: var(--primary-dark); margin-bottom: 15px; border-bottom: 2px dashed var(--secondary); padding-bottom: 5px; }
+
+        /* Left: Inventory */
+        #left-panel { flex: 1.2; overflow-y: auto; }
+        .item-card {
+            background: white; border: 1px solid #ddd; border-radius: var(--border-radius);
+            padding: 10px; margin-bottom: 10px; box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            position: relative;
+        }
+        .item-header { display: flex; justify-content: space-between; font-weight: bold; font-size: 1.1rem; }
+        .item-details { font-size: 0.9rem; color: #555; margin: 5px 0; }
+        .freshness-bar { height: 6px; background: #eee; border-radius: 3px; margin-top: 5px; overflow: hidden;}
+        .freshness-fill { height: 100%; background: var(--success); transition: width 1s, background-color 1s; }
+        .price-controls { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+        .price-controls button { padding: 4px 10px; font-size: 1.2rem; }
+        .price-controls input { width: 60px; text-align: center; padding: 4px; font-weight: bold; border: 1px solid #ccc; border-radius: 4px; }
+        .market-trend { font-size: 1.2rem; }
+        .trend-up { color: var(--danger); }
+        .trend-down { color: var(--success); }
+        .restock-btn { position: absolute; right: 10px; bottom: 10px; font-size: 0.8rem; padding: 4px 8px;}
+
+        /* Center: Gameplay / Street */
+        #center-panel { flex: 2; position: relative; display: flex; flex-direction: column; background: #dcd0bc; overflow: hidden; }
+        .street-bg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; opacity: 0.2; pointer-events: none;
+                     background-image: repeating-linear-gradient(90deg, transparent, transparent 20px, rgba(0,0,0,0.1) 20px, rgba(0,0,0,0.1) 40px); }
+        
+        .market-events-banner { text-align: center; padding: 5px; font-weight: bold; color: white; border-radius: 5px; margin-bottom: 10px; z-index: 2; transition: all 0.3s;}
+        
+        #interaction-zone { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; padding-bottom: 20px; z-index: 2; }
+        
+        /* Customer Styles */
+        .customer-sprite { font-size: 6rem; transition: transform 0.5s ease; filter: drop-shadow(2px 4px 6px rgba(0,0,0,0.3)); }
+        .customer-enter { animation: walkIn 1s forwards; }
+        .customer-leave { animation: walkOut 1s forwards; }
+        @keyframes walkIn { from { transform: translateX(300px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        @keyframes walkOut { from { transform: translateX(0); } to { transform: translateX(-300px); opacity: 0; } }
+
+        /* Chat Bubbles */
+        .chat-bubble {
+            background: white; padding: 15px; border-radius: 20px; border-bottom-left-radius: 0;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1); margin-bottom: 20px; max-width: 80%;
+            position: relative; font-weight: bold; color: #333; animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        .chat-bubble::after { content: ''; position: absolute; bottom: 0; left: -15px; border-width: 15px 15px 0 0; border-style: solid; border-color: white transparent transparent transparent; }
+        @keyframes popIn { from { transform: scale(0.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+        .bargain-controls { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; width: 100%; background: rgba(255,255,255,0.8); padding: 15px; border-radius: 10px;}
+        .bargain-controls button { flex: 1; min-width: 120px; }
+
+        /* Right: Logs & Upgrades */
+        #right-panel { flex: 1; display: flex; flex-direction: column; gap: 10px; }
+        .log-area { flex: 1; background: #222; color: #0f0; font-family: monospace; padding: 10px; border-radius: var(--border-radius); overflow-y: auto; font-size: 0.85rem; }
+        .log-entry { margin-bottom: 5px; border-bottom: 1px solid #333; padding-bottom: 2px;}
+        
+        .upgrade-section { background: #eee; padding: 10px; border-radius: var(--border-radius); }
+        .upgrade-item { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 0.9rem;}
+
+        /* --- ANIMATIONS & EFFECTS --- */
+        .floating-text {
+            position: absolute; font-weight: bold; font-size: 1.5rem; pointer-events: none; z-index: 100;
+            animation: floatUp 1.5s forwards ease-out; text-shadow: 1px 1px 2px black;
+        }
+        @keyframes floatUp { 0% { opacity: 1; transform: translateY(0) scale(1); } 100% { opacity: 0; transform: translateY(-50px) scale(1.2); } }
+
+        /* Rain Effect */
+        #weather-layer { position: absolute; top:0; left:0; width: 100%; height: 100%; pointer-events: none; z-index: 5; overflow: hidden; display: none;}
+        .raindrop { position: absolute; background: rgba(255,255,255,0.6); width: 2px; height: 15px; animation: fall linear infinite; }
+        @keyframes fall { to { transform: translateY(100vh); } }
+
+        /* Festival Decorations */
+        .festival-lights { position: absolute; top: 0; left: 0; width: 100%; height: 20px; background: repeating-linear-gradient(90deg, red, yellow 10px, green 20px, blue 30px); opacity: 0; transition: opacity 1s; z-index: 3;}
+        
+        /* Modal */
+        #modal { position: fixed; top:0; left:0; width:100%; height:100%; background: rgba(0,0,0,0.7); display: flex; justify-content: center; align-items: center; z-index: 1000; }
+        .modal-content { background: white; padding: 30px; border-radius: 10px; text-align: center; min-width: 300px; }
+        .modal-content h1 { color: var(--primary); margin-bottom: 15px; }
+        .modal-content p { font-size: 1.2rem; margin-bottom: 20px; }
+
+        .hidden-event { display: none; }
+        .mic-icon { font-size: 1.2rem; vertical-align: middle; }
+    </style>
+</head>
+<body>
+
+    <!-- Loading Screen -->
+    <div id="loader">
+        <h1 class="loader-title">Indian Bazaar Simulator</h1>
+        <div class="progress-container">
+            <div id="loader-bar" class="progress-bar"></div>
+        </div>
+        <p id="loader-text" class="loading-text">Setting up your cart...</p>
+    </div>
+
+    <!-- Main Game UI -->
+    <div id="game-container" class="hidden">
+        
+        <div id="weather-layer"></div>
+        <div class="festival-lights" id="festival-decor"></div>
+
+        <!-- Header -->
+        <header>
+            <div class="header-stats">
+                <div class="stat-box">🕒 Day <span id="ui-day">1</span> | <span id="ui-time">06:00 AM</span></div>
+                <div class="stat-box money">₹<span id="ui-money">500</span></div>
+                <div class="stat-box" title="Reputation">⭐ <span id="ui-rep">50</span>%</div>
+            </div>
+            <div class="header-controls">
+                <button id="btn-audio" class="btn-primary">🔈 Audio: OFF</button>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main>
+            <!-- Left: Inventory -->
+            <aside id="left-panel" class="panel">
+                <h2>🛒 Shop Inventory</h2>
+                <div id="inventory-list">
+                    <!-- Items rendered here via JS -->
+                </div>
+            </aside>
+
+            <!-- Center: Interaction -->
+            <section id="center-panel" class="panel">
+                <div class="street-bg"></div>
+                <div id="market-banner" class="market-events-banner" style="background: #555;">🌤️ Normal Weather | No Festivals</div>
+                
+                <div id="interaction-zone">
+                    <!-- Active Customer Area -->
+                    <div id="customer-chat" class="chat-bubble hidden">Bhaiya, kitne ka diya?</div>
+                    <div id="customer-avatar" class="customer-sprite hidden">👤</div>
+                    
+                    <!-- Bargaining Controls -->
+                    <div id="bargain-ui" class="bargain-controls hidden">
+                        <button class="btn-primary" onclick="Game.handleBargain('reduce')">📉 Reduce Price (-10%)</button>
+                        <button class="btn-success" onclick="Game.handleBargain('justify')">🗣️ Justify (Persuade)</button>
+                        <button class="btn-danger" onclick="Game.handleBargain('final')">🛑 Final Offer (Take/Leave)</button>
+                        <button class="btn-primary" onclick="Game.handleBargain('voice')" style="background:#ffcc00;">
+                            <span class="mic-icon">🎙️</span> Voice Sim
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Right: Upgrades & Logs -->
+            <aside id="right-panel" class="panel">
+                <h2>🏪 Upgrades</h2>
+                <div class="upgrade-section">
+                    <p><strong>Current:</strong> <span id="ui-shop-tier">Street Cart</span></p>
+                    <p style="font-size: 0.8rem; color:#666; margin-bottom: 10px;">Rent: ₹<span id="ui-rent">0</span>/day</p>
+                    <button id="btn-upgrade" class="btn-success" style="width: 100%;" onclick="Game.upgradeShop()">Upgrade (₹1000)</button>
+                </div>
+
+                <h2 style="margin-top: 10px;">📜 Market Log</h2>
+                <div id="log-area" class="log-area">
+                    <div class="log-entry">Game started. Welcome to the bazaar!</div>
+                </div>
+            </aside>
+        </main>
+    </div>
+
+    <!-- Daily Summary Modal -->
+    <div id="modal" class="hidden">
+        <div class="modal-content">
+            <h1 id="modal-title">End of Day 1</h1>
+            <p id="modal-desc">You survived the market.</p>
+            <div style="text-align: left; margin: 20px auto; width: 80%; font-size: 1.1rem; line-height: 1.5;">
+                <p>💰 Earnings: <span id="modal-earnings" style="color:var(--success)">+₹0</span></p>
+                <p>💸 Rent Paid: <span id="modal-rent" style="color:var(--danger)">-₹0</span></p>
+                <p>🍅 Spoilage Loss: <span id="modal-spoil" style="color:var(--danger)">-₹0</span></p>
+                <hr style="margin: 10px 0;">
+                <p><strong>Net Profit: <span id="modal-net">₹0</span></strong></p>
+            </div>
+            <button class="btn-primary" style="font-size: 1.2rem; padding: 10px 30px;" onclick="Game.startNewDay()">Start Next Day</button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * INDIAN BAZAAR SIMULATOR - GAME ENGINE
+         * No external frameworks. Vanilla JS.
+         */
+
+        // --- 1. SYNTHETIC AUDIO ENGINE (Web Audio API) ---
+        // Avoids needing external sound files which can break in sandboxed environments
+        const AudioEngine = {
+            ctx: null,
+            enabled: false,
+            bgmNode: null,
+            bgmGain: null,
+
+            init() {
+                try {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioContext();
+                } catch(e) {
+                    console.log("Web Audio API not supported");
+                }
+            },
+
+            toggle() {
+                if(!this.ctx) this.init();
+                this.enabled = !this.enabled;
+                if(this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+                
+                if(this.enabled) this.startBGM();
+                else this.stopBGM();
+                
+                document.getElementById('btn-audio').innerText = `🔈 Audio: ${this.enabled ? 'ON' : 'OFF'}`;
+                document.getElementById('btn-audio').style.background = this.enabled ? 'var(--success)' : 'var(--danger)';
+            },
+
+            playCoin() {
+                if(!this.enabled || !this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(1200, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(2000, this.ctx.currentTime + 0.1);
+                
+                gain.gain.setValueAtTime(0, this.ctx.currentTime);
+                gain.gain.linearRampToValueAtTime(0.3, this.ctx.currentTime + 0.02);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.5);
+                
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.5);
+            },
+
+            playBlip(type = 'neutral') {
+                if(!this.enabled || !this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                
+                let freq = 400;
+                if(type === 'happy') freq = 800;
+                if(type === 'angry') freq = 200;
+                
+                osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                if(type === 'happy') osc.frequency.linearRampToValueAtTime(1000, this.ctx.currentTime + 0.1);
+                if(type === 'angry') osc.frequency.linearRampToValueAtTime(150, this.ctx.currentTime + 0.2);
+
+                gain.gain.setValueAtTime(0.1, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.2);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.2);
+            },
+
+            startBGM() {
+                if(!this.ctx) return;
+                // Generate procedural crowd murmur (lowpass filtered noise)
+                const bufferSize = this.ctx.sampleRate * 2;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = Math.random() * 2 - 1; // White noise
+                }
+
+                this.bgmNode = this.ctx.createBufferSource();
+                this.bgmNode.buffer = buffer;
+                this.bgmNode.loop = true;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.value = 400; // Muffled sound
+
+                this.bgmGain = this.ctx.createGain();
+                this.bgmGain.gain.value = 0.05; // Very quiet background
+
+                this.bgmNode.connect(filter);
+                filter.connect(this.bgmGain);
+                this.bgmGain.connect(this.ctx.destination);
+                this.bgmNode.start();
+            },
+
+            stopBGM() {
+                if(this.bgmNode) {
+                    this.bgmNode.stop();
+                    this.bgmNode.disconnect();
+                    this.bgmNode = null;
+                }
+            }
+        };
+
+        // UI Binding for Audio
+        document.getElementById('btn-audio').addEventListener('click', () => AudioEngine.toggle());
+
+        // --- 2. GAME DATA & STATE ---
+        
+        const ITEMS_DB = {
+            'tomato': { id:'tomato', name: 'Tomato (kg)', baseCost: 15, basePrice: 20, type: 'veg', icon: '🍅' },
+            'potato': { id:'potato', name: 'Potato (kg)', baseCost: 10, basePrice: 15, type: 'veg', icon: '🥔' },
+            'mango':  { id:'mango', name: 'Alphonso Mango', baseCost: 50, basePrice: 80, type: 'fruit', icon: '🥭' },
+            'samosa': { id:'samosa', name: 'Hot Samosa (pc)', baseCost: 8, basePrice: 15, type: 'snack', icon: '🥟' },
+            'flower': { id:'flower', name: 'Marigold Garland', baseCost: 20, basePrice: 40, type: 'flower', icon: '🌼' }
+        };
+
+        const CUSTOMER_TYPES = [
+            { id: 'aunty', name: 'Bargaining Aunty', avatar: '🥻', budgetMult: 0.9, patience: 4, greeting: 'Itna mehenga?! Sahi daam lagao bhaiya.', type: 'tough' },
+            { id: 'office', name: 'Office Worker', avatar: '👔', budgetMult: 1.3, patience: 1, greeting: 'Jaldi do, late ho raha hai.', type: 'fast' },
+            { id: 'student', name: 'Hostel Student', avatar: '🎒', budgetMult: 0.8, patience: 2, greeting: 'Bhaiya thoda sasta karo, pocket money khatam hai.', type: 'budget' },
+            { id: 'festival', name: 'Festival Buyer', avatar: '👳', budgetMult: 1.5, patience: 3, greeting: 'Tyohar ka time hai, achha dena!', type: 'bulk' }
+        ];
+
+        const SHOP_TIERS = [
+            { level: 1, name: 'Street Cart', rent: 0, cap: 50 },
+            { level: 2, name: 'Small Stall', rent: 200, cap: 150 },
+            { level: 3, name: 'Mini Mart', rent: 800, cap: 500 }
+        ];
+
+        const State = {
+            money: 500,
+            rep: 50,
+            day: 1,
+            time: 6 * 60, // in minutes, 6:00 AM
+            shopLevel: 1,
+            weather: 'clear', // clear, rain
+            festival: 'none', // none, diwali, ganesh
+            inventory: [],
+            
+            // Loop controls
+            lastTick: 0,
+            tickRate: 1000, // 1 real second
+            timeStep: 15, // 15 in-game minutes per tick
+            gameInterval: null,
+            isPaused: false,
+
+            // Active Interaction
+            activeCustomer: null,
+            activeItem: null,
+            activeQty: 0,
+            
+            // Daily Stats tracking
+            dailySales: 0,
+            dailySpoilage: 0
+        };
+
+        // Initialize Inventory with some starting stock
+        function initInventory() {
+            State.inventory = Object.keys(ITEMS_DB).map(key => {
+                const item = ITEMS_DB[key];
+                return {
+                    id: item.id,
+                    stock: item.id === 'tomato' ? 20 : (item.id === 'potato' ? 30 : 0),
+                    freshness: 100, // 0 to 100
+                    currentPrice: item.basePrice,
+                    marketCost: item.baseCost, // wholesale price fluctuates
+                    trend: 0 // 1 up, -1 down, 0 flat
+                };
+            });
+        }
+
+        // --- 3. UI CONTROLLER ---
+
+        const UI = {
+            updateHeader() {
+                document.getElementById('ui-money').innerText = Math.floor(State.money);
+                document.getElementById('ui-rep').innerText = Math.floor(State.rep);
+                document.getElementById('ui-day').innerText = State.day;
+                
+                let hours = Math.floor(State.time / 60);
+                let mins = State.time % 60;
+                let ampm = hours >= 12 ? 'PM' : 'AM';
+                let h = hours % 12 || 12;
+                document.getElementById('ui-time').innerText = `${h.toString().padStart(2,'0')}:${mins.toString().padStart(2,'0')} ${ampm}`;
+
+                // Day/Night visual toggle
+                if(hours >= 18 || hours < 6) document.body.classList.add('night');
+                else document.body.classList.remove('night');
+            },
+
+            renderInventory() {
+                const list = document.getElementById('inventory-list');
+                list.innerHTML = '';
+
+                State.inventory.forEach(invItem => {
+                    const dbItem = ITEMS_DB[invItem.id];
+                    const div = document.createElement('div');
+                    div.className = 'item-card';
+                    
+                    let freshColor = 'var(--success)';
+                    if(invItem.freshness < 50) freshColor = 'orange';
+                    if(invItem.freshness < 20) freshColor = 'red';
+
+                    let trendIcon = invItem.trend > 0 ? '<span class="trend-up">↑</span>' : (invItem.trend < 0 ? '<span class="trend-down">↓</span>' : '-');
+
+                    div.innerHTML = `
+                        <div class="item-header">
+                            <span>${dbItem.icon} ${dbItem.name}</span>
+                            <span>Stock: ${invItem.stock}</span>
+                        </div>
+                        <div class="item-details">Wholesale: ₹${invItem.marketCost} ${trendIcon}</div>
+                        <div class="freshness-bar">
+                            <div class="freshness-fill" style="width: ${invItem.freshness}%; background-color: ${freshColor}"></div>
+                        </div>
+                        <div class="price-controls">
+                            Sell Price: ₹ 
+                            <button onclick="Game.adjustPrice('${invItem.id}', -1)">-</button>
+                            <input type="number" value="${invItem.currentPrice}" readonly>
+                            <button onclick="Game.adjustPrice('${invItem.id}', 1)">+</button>
+                        </div>
+                        <button class="btn-success restock-btn" onclick="Game.restock('${invItem.id}')">Restock</button>
+                    `;
+                    list.appendChild(div);
+                });
+
+                document.getElementById('ui-shop-tier').innerText = SHOP_TIERS[State.shopLevel - 1].name;
+                document.getElementById('ui-rent').innerText = SHOP_TIERS[State.shopLevel - 1].rent;
+                
+                const upgBtn = document.getElementById('btn-upgrade');
+                if(State.shopLevel >= 3) {
+                    upgBtn.innerText = "Max Level Reached";
+                    upgBtn.disabled = true;
+                    upgBtn.className = "btn-primary";
+                } else {
+                    upgBtn.innerText = `Upgrade (₹${SHOP_TIERS[State.shopLevel].rent * 5})`;
+                }
+            },
+
+            log(msg, type="normal") {
+                const area = document.getElementById('log-area');
+                const entry = document.createElement('div');
+                entry.className = 'log-entry';
+                
+                let timeStr = document.getElementById('ui-time').innerText;
+                entry.innerHTML = `<span style="color:#888">[${timeStr}]</span> ${msg}`;
+                if(type === 'good') entry.style.color = 'var(--success)';
+                if(type === 'bad') entry.style.color = 'var(--danger)';
+                if(type === 'alert') entry.style.color = 'var(--secondary)';
+                
+                area.appendChild(entry);
+                area.scrollTop = area.scrollHeight;
+            },
+
+            showFloatingText(text, color, x, y) {
+                const el = document.createElement('div');
+                el.className = 'floating-text';
+                el.innerText = text;
+                el.style.color = color;
+                el.style.left = x + 'px';
+                el.style.top = y + 'px';
+                document.body.appendChild(el);
+                setTimeout(() => el.remove(), 1500);
+            },
+
+            updateEnvironment() {
+                const banner = document.getElementById('market-banner');
+                let text = "";
+                let bg = "#555";
+                
+                if(State.weather === 'rain') { text += "🌧️ Heavy Rain (Low Footfall, Veg Prices Up) | "; bg = "#005b96"; document.getElementById('weather-layer').style.display = 'block'; }
+                else { text += "☀️ Clear Weather | "; document.getElementById('weather-layer').style.display = 'none'; }
+
+                if(State.festival === 'diwali') { text += "🪔 Diwali Festival (High Demand!)"; bg = "#d32f2f"; document.getElementById('festival-decor').style.opacity = '1'; }
+                else if(State.festival === 'ganesh') { text += "🐘 Ganesh Chaturthi (Flower Demand!)"; bg = "#f57c00"; document.getElementById('festival-decor').style.opacity = '1';}
+                else { text += "No Active Festival"; document.getElementById('festival-decor').style.opacity = '0'; }
+
+                banner.innerHTML = text;
+                banner.style.background = bg;
+            },
+
+            showCustomer(customerDef, dialogue) {
+                const avatar = document.getElementById('customer-avatar');
+                const chat = document.getElementById('customer-chat');
+                const ui = document.getElementById('bargain-ui');
+                
+                avatar.innerText = customerDef.avatar;
+                avatar.classList.remove('hidden', 'customer-leave');
+                avatar.classList.add('customer-enter');
+                
+                setTimeout(() => {
+                    chat.innerText = dialogue;
+                    chat.classList.remove('hidden');
+                    if(State.activeCustomer.isBargaining) {
+                        ui.classList.remove('hidden');
+                    }
+                }, 1000);
+            },
+
+            hideCustomer() {
+                const avatar = document.getElementById('customer-avatar');
+                const chat = document.getElementById('customer-chat');
+                const ui = document.getElementById('bargain-ui');
+                
+                chat.classList.add('hidden');
+                ui.classList.add('hidden');
+                avatar.classList.replace('customer-enter', 'customer-leave');
+                
+                setTimeout(() => {
+                    avatar.classList.add('hidden');
+                    State.activeCustomer = null;
+                }, 1000);
+            }
+        };
+
+        // --- 4. GAME MECHANICS ---
+
+        const Game = {
+            init() {
+                initInventory();
+                this.generateRaindrops();
+                
+                // Simulate Loading
+                let p = 0;
+                let intv = setInterval(() => {
+                    p += Math.random() * 15;
+                    if(p > 100) p = 100;
+                    document.getElementById('loader-bar').style.width = p + '%';
+                    
+                    const texts = ["Arranging tomatoes...", "Chasing away cows...", "Bargaining with wholesale...", "Ready!"];
+                    document.getElementById('loader-text').innerText = texts[Math.floor(p/33)];
+
+                    if(p === 100) {
+                        clearInterval(intv);
+                        setTimeout(() => {
+                            document.getElementById('loader').classList.add('hidden');
+                            document.getElementById('game-container').classList.remove('hidden');
+                            this.startGameLoop();
+                        }, 500);
+                    }
+                }, 200);
+            },
+
+            generateRaindrops() {
+                const layer = document.getElementById('weather-layer');
+                for(let i=0; i<50; i++) {
+                    let drop = document.createElement('div');
+                    drop.className = 'raindrop';
+                    drop.style.left = Math.random() * 100 + 'vw';
+                    drop.style.animationDuration = (Math.random() * 0.5 + 0.5) + 's';
+                    drop.style.animationDelay = Math.random() * 2 + 's';
+                    layer.appendChild(drop);
+                }
+            },
+
+            startGameLoop() {
+                UI.updateHeader();
+                UI.renderInventory();
+                State.gameInterval = setInterval(() => this.tick(), State.tickRate);
+            },
+
+            tick() {
+                if(State.isPaused) return;
+
+                // Time progression
+                State.time += State.timeStep;
+                
+                // 8 PM closing
+                if(State.time >= 20 * 60) {
+                    this.endOfDay();
+                    return;
+                }
+
+                UI.updateHeader();
+
+                // Dynamic Market Changes (every hour)
+                if(State.time % 60 === 0) {
+                    this.updateMarket();
+                    this.decayFreshness();
+                    UI.renderInventory();
+                }
+
+                // Customer Spawning Logic
+                if(!State.activeCustomer && Math.random() < this.getCustomerSpawnRate()) {
+                    this.spawnCustomer();
+                }
+            },
+
+            getCustomerSpawnRate() {
+                let base = 0.3; // 30% chance per tick
+                if(State.weather === 'rain') base -= 0.15;
+                if(State.festival !== 'none') base += 0.3;
+                base += (State.rep - 50) * 0.005; // rep affects footfall
+                if(State.time > 17*60) base += 0.2; // Evening rush
+                return Math.max(0.05, Math.min(0.9, base));
+            },
+
+            updateMarket() {
+                // Random weather/festival changes sometimes
+                if(Math.random() < 0.05) {
+                    if(State.weather === 'clear') { State.weather = 'rain'; UI.log("It started raining heavily!", "alert"); }
+                    else { State.weather = 'clear'; UI.log("The rain stopped.", "good"); }
+                    UI.updateEnvironment();
+                }
+
+                // Price fluctuations
+                State.inventory.forEach(inv => {
+                    const dbItem = ITEMS_DB[inv.id];
+                    let oldCost = inv.marketCost;
+                    
+                    // Base random fluctuation
+                    let variance = dbItem.baseCost * 0.1 * (Math.random() > 0.5 ? 1 : -1);
+                    
+                    // Modifiers
+                    if(State.weather === 'rain' && dbItem.type === 'veg') variance += dbItem.baseCost * 0.2; // veg expensive in rain
+                    if(State.festival === 'diwali' && dbItem.type === 'snack') variance += dbItem.baseCost * 0.5;
+                    if(State.festival === 'ganesh' && dbItem.type === 'flower') variance += dbItem.baseCost * 0.5;
+
+                    inv.marketCost = Math.max(dbItem.baseCost * 0.5, Math.floor(oldCost + variance));
+                    
+                    if(inv.marketCost > oldCost) inv.trend = 1;
+                    else if(inv.marketCost < oldCost) inv.trend = -1;
+                    else inv.trend = 0;
+                });
+            },
+
+            decayFreshness() {
+                let spoilCost = 0;
+                State.inventory.forEach(inv => {
+                    if(inv.stock > 0) {
+                        let decayRate = 2;
+                        if(ITEMS_DB[inv.id].type === 'snack') decayRate = 10; // snacks decay fast
+                        if(ITEMS_DB[inv.id].type === 'flower') decayRate = 5;
+                        
+                        inv.freshness -= decayRate;
+                        
+                        if(inv.freshness <= 0) {
+                            UI.log(`Oh no! ${inv.stock} ${ITEMS_DB[inv.id].name} rotted and were thrown away.`, "bad");
+                            spoilCost += inv.stock * inv.marketCost;
+                            inv.stock = 0;
+                            inv.freshness = 100; // reset for next batch
+                        }
+                    }
+                });
+                State.dailySpoilage += spoilCost;
+            },
+
+            adjustPrice(itemId, dir) {
+                const item = State.inventory.find(i => i.id === itemId);
+                item.currentPrice = Math.max(1, item.currentPrice + dir);
+                UI.renderInventory();
+            },
+
+            restock(itemId) {
+                const item = State.inventory.find(i => i.id === itemId);
+                const dbItem = ITEMS_DB[itemId];
+                
+                // Restock block size
+                let qty = 20;
+                let cost = item.marketCost * qty;
+
+                // Capacity check
+                let totalStock = State.inventory.reduce((sum, i) => sum + i.stock, 0);
+                if(totalStock + qty > SHOP_TIERS[State.shopLevel-1].cap) {
+                    alert("Shop capacity full! Upgrade shop to store more items.");
+                    return;
+                }
+
+                if(State.money >= cost) {
+                    State.money -= cost;
+                    // Mix freshness (simple average)
+                    item.freshness = Math.floor((item.freshness * item.stock + 100 * qty) / (item.stock + qty));
+                    item.stock += qty;
+                    UI.log(`Restocked ${qty} ${dbItem.name} for ₹${cost}`);
+                    AudioEngine.playCoin();
+                    UI.renderInventory();
+                    UI.updateHeader();
+                } else {
+                    alert("Not enough money to restock!");
+                }
+            },
+
+            upgradeShop() {
+                if(State.shopLevel >= 3) return;
+                let cost = SHOP_TIERS[State.shopLevel].rent * 5; // Base upgrade cost
+                if(State.money >= cost) {
+                    State.money -= cost;
+                    State.shopLevel++;
+                    UI.log(`Shop upgraded to ${SHOP_TIERS[State.shopLevel-1].name}!`, "good");
+                    AudioEngine.playCoin();
+                    UI.renderInventory();
+                    UI.updateHeader();
+                } else {
+                    alert(`Need ₹${cost} to upgrade!`);
+                }
+            },
+
+            // --- BARGAINING SYSTEM ---
+            spawnCustomer() {
+                // Filter items with stock
+                const availItems = State.inventory.filter(i => i.stock > 0);
+                if(availItems.length === 0) return;
+
+                const targetItem = availItems[Math.floor(Math.random() * availItems.length)];
+                const cType = CUSTOMER_TYPES[Math.floor(Math.random() * CUSTOMER_TYPES.length)];
+                const dbItem = ITEMS_DB[targetItem.id];
+                
+                // Calculate quantity they want
+                let qty = Math.floor(Math.random() * 3) + 1;
+                if(cType.id === 'festival') qty *= 3;
+                if(qty > targetItem.stock) qty = targetItem.stock;
+
+                // Base valuation based on market cost, freshness, and customer type
+                let baseValuation = targetItem.marketCost * 1.3; 
+                let freshnessModifier = targetItem.freshness / 100; // 0 to 1
+                let maxBudget = Math.floor(baseValuation * cType.budgetMult * (0.5 + 0.5 * freshnessModifier));
+
+                State.activeCustomer = {
+                    def: cType,
+                    item: targetItem,
+                    qty: qty,
+                    budget: maxBudget,
+                    patience: cType.patience,
+                    isBargaining: false,
+                    offeredPrice: targetItem.currentPrice
+                };
+
+                let totalRequestedPrice = targetItem.currentPrice * qty;
+                let text = `${cType.avatar} ${cType.name} wants ${qty} ${dbItem.icon}.`;
+                UI.log(text);
+
+                // Initial Reaction Logic
+                if(targetItem.freshness < 20) {
+                    UI.showCustomer(cType, "Eww, this is rotten! I'm not buying this.");
+                    AudioEngine.playBlip('angry');
+                    this.adjustRep(-2);
+                    setTimeout(() => UI.hideCustomer(), 2000);
+                    return;
+                }
+
+                if(targetItem.currentPrice <= maxBudget * 0.9) {
+                    // Instant buy (too cheap)
+                    UI.showCustomer(cType, `₹${totalRequestedPrice}? Good deal, pack it!`);
+                    AudioEngine.playBlip('happy');
+                    setTimeout(() => this.completeSale(qty, targetItem.currentPrice), 1500);
+                } else if(targetItem.currentPrice > maxBudget * 1.4) {
+                    // Instant leave (too expensive)
+                    UI.showCustomer(cType, `₹${targetItem.currentPrice} for 1?! Are you crazy? Loot macha rakhi hai!`);
+                    AudioEngine.playBlip('angry');
+                    this.adjustRep(-1);
+                    setTimeout(() => UI.hideCustomer(), 2000);
+                } else {
+                    // Start Bargaining
+                    State.activeCustomer.isBargaining = true;
+                    UI.showCustomer(cType, `${cType.greeting} How about ₹${Math.floor(maxBudget * 0.8)} per piece?`);
+                    AudioEngine.playBlip('neutral');
+                }
+            },
+
+            handleBargain(action) {
+                if(!State.activeCustomer) return;
+                const cust = State.activeCustomer;
+                const dbItem = ITEMS_DB[cust.item.id];
+                
+                if(action === 'reduce') {
+                    cust.offeredPrice = Math.floor(cust.offeredPrice * 0.9);
+                    if(cust.offeredPrice <= cust.budget) {
+                        document.getElementById('customer-chat').innerText = `Ha ab thik hai. ₹${cust.offeredPrice} me de do.`;
+                        AudioEngine.playBlip('happy');
+                        document.getElementById('bargain-ui').classList.add('hidden');
+                        setTimeout(() => this.completeSale(cust.qty, cust.offeredPrice), 1500);
+                    } else {
+                        cust.patience--;
+                        document.getElementById('customer-chat').innerText = `Nahi bhaiya, aur kam karo. ₹${cust.offeredPrice} bhi zyada hai.`;
+                        AudioEngine.playBlip('neutral');
+                        this.checkPatience();
+                    }
+                } 
+                else if(action === 'justify') {
+                    // Chance to increase their budget based on freshness and luck
+                    let successChance = (cust.item.freshness / 100) * 0.6 + 0.1; 
+                    if(Math.random() < successChance) {
+                        cust.budget = Math.floor(cust.budget * 1.15);
+                        document.getElementById('customer-chat').innerText = `Chalo thik hai, quality achhi lag rahi hai. De do ₹${cust.offeredPrice} me.`;
+                        AudioEngine.playBlip('happy');
+                        document.getElementById('bargain-ui').classList.add('hidden');
+                        setTimeout(() => this.completeSale(cust.qty, cust.offeredPrice), 1500);
+                    } else {
+                        cust.patience -= 2;
+                        document.getElementById('customer-chat').innerText = `Baatein mat banao! Dena hai toh sahi daam lagao.`;
+                        AudioEngine.playBlip('angry');
+                        this.checkPatience();
+                    }
+                }
+                else if(action === 'final') {
+                    if(cust.offeredPrice <= cust.budget * 1.05) { // slight margin of leniency
+                        document.getElementById('customer-chat').innerText = `Theek hai bhaiya, pack kardo.`;
+                        AudioEngine.playBlip('happy');
+                        document.getElementById('bargain-ui').classList.add('hidden');
+                        setTimeout(() => this.completeSale(cust.qty, cust.offeredPrice), 1500);
+                    } else {
+                        document.getElementById('customer-chat').innerText = `Nahi chahiye, bagale wale se le lungi.`;
+                        AudioEngine.playBlip('angry');
+                        document.getElementById('bargain-ui').classList.add('hidden');
+                        this.adjustRep(-1);
+                        setTimeout(() => UI.hideCustomer(), 1500);
+                    }
+                }
+                else if(action === 'voice') {
+                    const btn = document.querySelector('button[onclick="Game.handleBargain(\'voice\')"]');
+                    const origHtml = btn.innerHTML;
+                    btn.innerHTML = '🎙️ Listening...';
+                    btn.disabled = true;
+                    
+                    setTimeout(() => {
+                        btn.innerHTML = origHtml;
+                        btn.disabled = false;
+                        // Random outcome logic mimicking voice processing
+                        let rand = Math.random();
+                        if(rand < 0.4) this.handleBargain('reduce');
+                        else if(rand < 0.8) this.handleBargain('justify');
+                        else this.handleBargain('final');
+                    }, 1500);
+                }
+            },
+
+            checkPatience() {
+                if(State.activeCustomer.patience <= 0) {
+                    document.getElementById('bargain-ui').classList.add('hidden');
+                    document.getElementById('customer-chat').innerText = `Bahut time waste kiya! Mai ja rahi hu.`;
+                    AudioEngine.playBlip('angry');
+                    this.adjustRep(-1);
+                    setTimeout(() => UI.hideCustomer(), 1500);
+                }
+            },
+
+            completeSale(qty, pricePerItem) {
+                const cust = State.activeCustomer;
+                if(!cust) return;
+
+                const item = State.inventory.find(i => i.id === cust.item.id);
+                if(item.stock < qty) qty = item.stock; // Safety check
+
+                const total = qty * pricePerItem;
+                item.stock -= qty;
+                State.money += total;
+                State.dailySales += total;
+                
+                UI.log(`Sold ${qty}x ${ITEMS_DB[item.id].name} to ${cust.def.name} for ₹${total}`, "good");
+                
+                // Float animation from center to top
+                const centerZone = document.getElementById('interaction-zone');
+                const rect = centerZone.getBoundingClientRect();
+                UI.showFloatingText(`+₹${total}`, 'var(--success)', rect.left + rect.width/2, rect.top + 50);
+                
+                AudioEngine.playCoin();
+                this.adjustRep(1);
+                
+                UI.renderInventory();
+                UI.updateHeader();
+                UI.hideCustomer();
+            },
+
+            adjustRep(amt) {
+                State.rep = Math.max(0, Math.min(100, State.rep + amt));
+                UI.updateHeader();
+            },
+
+            endOfDay() {
+                clearInterval(State.gameInterval);
+                State.isPaused = true;
+                
+                let rent = SHOP_TIERS[State.shopLevel-1].rent;
+                let net = State.dailySales - rent - State.dailySpoilage;
+                State.money -= rent;
+
+                document.getElementById('modal-title').innerText = `End of Day ${State.day}`;
+                document.getElementById('modal-earnings').innerText = `+₹${State.dailySales}`;
+                document.getElementById('modal-rent').innerText = `-₹${rent}`;
+                document.getElementById('modal-spoil').innerText = `-₹${State.dailySpoilage}`;
+                
+                const netEl = document.getElementById('modal-net');
+                netEl.innerText = `${net >= 0 ? '+' : ''}₹${net}`;
+                netEl.style.color = net >= 0 ? 'var(--success)' : 'var(--danger)';
+
+                document.getElementById('modal').classList.remove('hidden');
+            },
+
+            startNewDay() {
+                document.getElementById('modal').classList.add('hidden');
+                
+                if(State.money < 0) {
+                    alert("BANKRUPT! You cannot pay your rent. The game will reset.");
+                    location.reload();
+                    return;
+                }
+
+                State.day++;
+                State.time = 6 * 60; // 6 AM
+                State.dailySales = 0;
+                State.dailySpoilage = 0;
+                State.isPaused = false;
+                
+                // Change Festival randomly (10% chance)
+                if(Math.random() < 0.1) {
+                    const fests = ['diwali', 'ganesh'];
+                    State.festival = fests[Math.floor(Math.random()*fests.length)];
+                } else {
+                    State.festival = 'none';
+                }
+                
+                // Clear active customer
+                if(State.activeCustomer) UI.hideCustomer();
+
+                UI.log(`--- Day ${State.day} Started ---`, "alert");
+                UI.updateEnvironment();
+                this.startGameLoop();
+            }
+        };
+
+        // Start initialization on load
+        window.onload = () => {
+            Game.init();
+        };
+
+    </script>
+</body>
+</html>
